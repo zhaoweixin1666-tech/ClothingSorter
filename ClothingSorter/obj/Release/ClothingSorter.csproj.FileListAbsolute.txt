@@ -1,0 +1,9 @@
+E:\steam\steamapps\common\Disco Elysium\ClothingSorter\obj\Release\ClothingSorter.csproj.AssemblyReference.cache
+E:\steam\steamapps\common\Disco Elysium\ClothingSorter\obj\Release\ClothingSorter.GeneratedMSBuildEditorConfig.editorconfig
+E:\steam\steamapps\common\Disco Elysium\ClothingSorter\obj\Release\ClothingSorter.AssemblyInfoInputs.cache
+E:\steam\steamapps\common\Disco Elysium\ClothingSorter\obj\Release\ClothingSorter.AssemblyInfo.cs
+E:\steam\steamapps\common\Disco Elysium\ClothingSorter\obj\Release\ClothingSorter.csproj.CoreCompileInputs.cache
+E:\steam\steamapps\common\Disco Elysium\ClothingSorter\bin\Release\ClothingSorter.dll
+E:\steam\steamapps\common\Disco Elysium\ClothingSorter\obj\Release\ClothingSorter.dll
+E:\steam\steamapps\common\Disco Elysium\ClothingSorter\obj\Release\refint\ClothingSorter.dll
+E:\steam\steamapps\common\Disco Elysium\ClothingSorter\obj\Release\ref\ClothingSorter.dll
