@@ -49,40 +49,7 @@
 3. 只累加 `parameter > 0` 的加成（负值不参与，符合「总正加成」口径）。
 4. 分数降序；同分按 `listName` 序数比较，保证顺序稳定。
 
-## 实现要点（踩过的坑）
 
-* 泛型抽象方法 `TabbedSlotData<...>.GetLibrary()` 在 IL2CPP 侧没有 AOT 代码，经 Il2CppInterop 代理直调会抛
-  `ExecutionEngineException: ... for which no ahead of time (AOT) code was generated`。
-  **绕法**：不调用它。物品对象改为从页签槽位上的 `UIDraggable.item` 反查，只用 `GetTabsForPeristence()` 读写槽位表。
-* `InventoryItem.CompareTo` 在运行期没有任何调用点，patch 它无效。
-* 互操作程序集给所有游戏类型加了 `Il2Cpp` 前缀命名空间（`Il2CppSunshine.InventoryManager` 等），open generic 不能用 using 别名，必须写全名。
-* 按钮委托：`UnityAction` 是代理类不是 C# 委托，`new UnityAction(lambda)` 编不过；用 `System.Action` 变量依赖 `op_Implicit(Action→UnityAction)`。
-* `TabbedSlotData.SortTab` 的 Harmony Prefix 在非「默认顺序」模式下直接 `return false` 抑制原版字母序排序，真正的重排在 mod 自己的轮询里做（拿到 `__instance` 后改字典再 `ResetTab`）。
-
-### UI 层的坑（第二轮）
-
-* **游戏 UI 的 `Transform.position` / `lossyScale` 经 interop 读出来是坏值**（大量元素都报 ~1,49、scale 0.00），
-  只有 `rect` / `anchorMin` / `anchorMax` / `pivot` / `anchoredPosition` / `sizeDelta` 可信。
-  任何基于 `TransformPoint` / `WorldToScreenPoint` 的屏幕坐标换算全部作废。
-* 把克隆按钮挂进 `InventoryTabPanel.tabButtonParent` 会被游戏自己的页签布局器反复改写位置，
-  且随面板状态被禁用 → 表现为「能点但看不见」。
-* 最终方案：**自建 Screen Space Overlay Canvas**（sortingOrder 8000 + CanvasScaler + GraphicRaycaster），
-  6 个按钮由 `tabButtonTemplate` 克隆而来（保留原生美术与点击手感），挂在 overlay 上按画布单位定位，
-  不再受游戏侧布局与状态影响。文字每帧重写一次，防止被 `Localize` 组件改回「显示全部」。
-
-## 安装 / 重新编译
-
-```
-# 依赖（已就位）：MelonLoader 0.7.5 + 便携 .NET 6 运行时
-#   MelonLoader\Dependencies\dotnet\  (host\fxr\6.0.36 + shared\Microsoft.NETCore.App\6.0.36)
-#   MelonLoader\Il2CppAssemblies\     (119 个互操作 dll)
-
-# 重新编译（SDK 在 %TEMP%\de_mod\tools\sdk6）
-%TEMP%\de_mod\tools\sdk6\dotnet.exe build "E:\steam\steamapps\common\Disco Elysium\ClothingSorter\ClothingSorter.csproj" -c Release
-
-# 部署（游戏运行时 dll 被占用，先退出游戏）
-copy /Y "...\ClothingSorter\bin\Release\ClothingSorter.dll" "...\Mods\ClothingSorter.dll"
-```
 
 ## 配置
 
@@ -103,22 +70,7 @@ copy /Y "...\ClothingSorter\bin\Release\ClothingSorter.dll" "...\Mods\ClothingSo
 位置基准（画布单位，屏幕 2560×1440 基准）：`BarX=4, BarY=142, BarW=565, BarH=26`。
 觉得偏了就直接改 `BarOffsetX` / `BarOffsetY`，不用重新编译。
 
-### 下拉菜单的坑（第三轮）
 
-* 下拉一开始挂在 overlay 画布根下、用画布绝对坐标定位，日志里 `active=True / size 190x186 / bg alpha 1` 全对，
-  **但屏幕上一个像素都没有**。改成把下拉挂到**排序栏自身**下、用 `anchoredPosition` 相对定位（栏的坐标系已被证明可靠）后立刻正常。
-* 模板克隆体里那个细竖线 `|` 不是 `Separator`（它是 `/` 字形），而是 `ButtonText/SelectionMarker`（1.9×16.3 的小竖条）。
-  要按名字递归关掉 `SelectionMarker` / `Separator` / `Notifier`，并且每帧复关（游戏会自己再打开）。
-* 克隆按钮里的 `ContentSizeFitter` 会按文字长度把 `ButtonText` 撑到 100+ 宽（格子只有 92 宽），互相压字。
-  解法：禁用所有 `ContentSizeFitter` / `*LayoutGroup`，把 `TabButton` 与其 `ButtonText` 的锚点拉成 `0..1` 铺满格子，再关掉字体自适应溢出。
-* **展开态的深色格子不能塞进按钮里**：克隆出来的页签按钮内部只有 `SelectionMarker` / `NotifierImage` 两个装饰图，
-  没有任何底图；往 `TabButton` 里加 `Image` 会被上层元素吃掉，屏幕上看不见（组件状态却全是 True / alpha 1）。
-  正确做法：在**排序栏这一层**放一块共享 `Image` 当底板，展开时挪到对应格子，并把该按钮 `SetAsLastSibling()` 提到最上层让文字压住底板。
-* `Image` 在运行期用 `Sprite.Create` 生成的精灵**不绘制**（配合 `Texture2D` 也一样）；不给 `sprite`、只用 `color` 的纯色 `Image` 反而正常。
-  底板因此不设 sprite。
-
-## 调试
-日志：`MelonLoader\Latest.log`，前缀 `[ClothingSorter]`。
 
 ## 已知限制
 
